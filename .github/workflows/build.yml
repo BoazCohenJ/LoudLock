@@ -1,0 +1,46 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        run: dotnet test tests/LoudLock.Tests -c Release
+
+      - name: Build
+        run: dotnet build src/LoudLock -c Release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item src/LoudLock/bin/Release/net48/LoudLock.exe dist/
+          $hash = (Get-FileHash dist/LoudLock.exe -Algorithm SHA256).Hash.ToLower()
+          # LF line ending so `sha256sum -c` works on Linux, macOS and Git Bash.
+          [IO.File]::WriteAllText("$PWD/dist/LoudLock.exe.sha256", "$hash  LoudLock.exe`n")
+          Get-Content dist/LoudLock.exe.sha256
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LoudLock
+          path: dist/
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release create "${{ github.ref_name }}" dist/LoudLock.exe dist/LoudLock.exe.sha256 `
+            --title "LoudLock ${{ github.ref_name }}" --notes-file .github/release-notes.md

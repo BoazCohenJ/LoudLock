@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoudLock: stop Windows volume jumping to 100%</title>
+<meta name="description" content="Free, open-source Windows tray app that undoes sudden volume jumps you didn't make, caps loudness per device, locks your microphone level and puts every app back at the volume you gave it.">
+<link rel="icon" type="image/png" href="icon-64.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="LoudLock: stop Windows volume jumping to 100%">
+<meta property="og:description" content="Undoes volume jumps you didn't make, caps loudness per device, locks your mic and keeps every app at the volume you gave it.">
+<meta property="og:url" content="https://boazcohenj.github.io/LoudLock/">
+<meta property="og:image" content="https://boazcohenj.github.io/LoudLock/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root {
+    --bg: #f9f9f7;
+    --surface: #ffffff;
+    --text: #0b0b0b;
+    --muted: #52514e;
+    --line: #e1e0d9;
+    --accent: #2a78d6;
+    --accent-ink: #ffffff;
+    --accent-soft: #e6f0fc;
+    --good: #0ca30c;
+    --bad: #d03b3b;
+    --code: #f0efec;
+    --shadow: 0 1px 2px rgba(11, 11, 11, .05), 0 10px 30px rgba(11, 11, 11, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d0d0d;
+      --surface: #1a1a19;
+      --text: #ffffff;
+      --muted: #c3c2b7;
+      --line: #2c2c2a;
+      --accent: #3987e5;
+      --accent-ink: #ffffff;
+      --accent-soft: #16243a;
+      --code: #232322;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px rgba(0, 0, 0, .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  a { color: var(--accent); }
+  img { max-width: 100%; height: auto; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 16px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  .top nav a { color: var(--muted); text-decoration: none; margin-left: 18px; font-size: 15px; }
+  .top nav a:hover { color: var(--text); }
+
+  .hero { display: grid; grid-template-columns: 1fr 1.15fr; gap: 44px; align-items: center; padding: 32px 0 56px; }
+  h1 { font-size: clamp(32px, 4.6vw, 50px); line-height: 1.08; letter-spacing: -.02em; margin: 0 0 18px; }
+  .lede { font-size: 19px; color: var(--muted); margin: 0 0 28px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 16px; border: 1px solid var(--line); color: var(--text); background: var(--surface); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); }
+  .btn:hover { filter: brightness(1.06); }
+  .meta { margin-top: 16px; color: var(--muted); font-size: 14px; }
+  .shot { display: block; border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow); background: var(--surface); overflow: hidden; }
+  .shot img { display: block; }
+  .caption { font-size: 14px; color: var(--muted); margin-top: 10px; text-align: center; }
+
+  section { padding: 48px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(26px, 3.2vw, 34px); line-height: 1.2; letter-spacing: -.01em; margin: 0 0 12px; }
+  .intro { color: var(--muted); max-width: 44em; margin: 0 0 28px; }
+
+  .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  tr:last-child td { border-bottom: 0; }
+
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  ol.steps { padding-left: 22px; margin: 0; } ol.steps li { margin: 0 0 12px; }
+  code { background: var(--code); padding: 2px 6px; border-radius: 5px; font-size: .9em; }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 0 0 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { margin: 10px 0 0; color: var(--muted); }
+  .why li { margin: 0 0 8px; }
+  .meter { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow); }
+  .meter-row { display: grid; grid-template-columns: 9.5em 1fr 3.2em; gap: 12px; align-items: center; margin: 10px 0; font-size: 15px; }
+  .bar { position: relative; height: 12px; border-radius: 6px; background: var(--code); }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--accent); }
+  .bar i.ghost { background: transparent; border: 2px dashed var(--bad); }
+  .meter-row b { text-align: right; font-variant-numeric: tabular-nums; }
+  .meter-note { color: var(--muted); font-size: 14px; margin: 12px 0 0; }
+  @media (max-width: 520px) { .meter-row { grid-template-columns: 1fr 3.2em; } .meter-row span { grid-column: 1 / -1; margin-bottom: -6px; } }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
+
+  @media (max-width: 860px) {
+    .hero, .two { grid-template-columns: 1fr; gap: 28px; }
+    .features { grid-template-columns: 1fr; }
+    .top nav a:not(.gh) { display: none; }
+  }
+  @media (prefers-reduced-motion: no-preference) { .btn { transition: filter .15s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#"><img src="icon-64.png" alt="">LoudLock</a>
+    <nav>
+      <a href="#how">How it decides</a>
+      <a href="#faq">FAQ</a>
+      <a class="gh" href="https://github.com/BoazCohenJ/LoudLock">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1>Your volume jumped to 100% again. Not anymore.</h1>
+      <p class="lede">LoudLock is a free Windows tray app that undoes sudden volume rises you didn't make, caps loudness per device, locks your mic level, and puts every app back at the volume you gave it. It steps in within milliseconds.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/BoazCohenJ/LoudLock/releases/latest/download/LoudLock.exe">⬇ Download for Windows</a>
+        <a class="btn" href="https://github.com/BoazCohenJ/LoudLock">Source on GitHub</a>
+      </div>
+      <p class="meta">Windows 10 and 11 · one small exe, no driver, nothing to install · open source (MIT) · nothing is uploaded</p>
+    </div>
+    <div>
+      <div class="shot"><img src="screenshot-devices.png" width="896" height="559" alt="The LoudLock window listing headphones capped at 60%, speakers and a monitor with jump protection on, and a microphone locked at 80%"></div>
+      <p class="caption">Headphones capped at 60%, the microphone locked at 80%. Shown with sample devices.</p>
+    </div>
+  </div>
+
+  <section id="how">
+    <h2>What happens when something forces 100%</h2>
+    <p class="intro">Windows reports every volume change, but not who made it. LoudLock looks for a person at the controls: a mouse button held on a slider, a volume key, or the taskbar, Volume mixer, Sound settings or EarTrumpet in front. No person and a rise bigger than 25 points? It goes straight back.</p>
+    <div class="meter" role="img" aria-label="Example: headphones at 20%, a program forces 100%, LoudLock puts it back to 20% a few milliseconds later">
+      <div class="meter-row"><span>You set</span><div class="bar"><i style="width:20%"></i></div><b>20%</b></div>
+      <div class="meter-row"><span>A program forces</span><div class="bar"><i class="ghost" style="width:100%"></i></div><b>100%</b></div>
+      <div class="meter-row"><span>LoudLock, 4 ms later</span><div class="bar"><i style="width:20%"></i></div><b>20%</b></div>
+      <p class="meter-note">Timing from the built-in self-test on a real PC. Drops and small rises are never undone, so apps that nudge their volume keep working.</p>
+    </div>
+    <div class="table-wrap" style="margin-top:28px">
+      <table>
+        <thead><tr><th>Rule</th><th>What it does</th><th>Applies to you too?</th></tr></thead>
+        <tbody>
+          <tr><td><b>Undo jumps</b><br><span class="meta">on for outputs and apps</span></td><td>A rise of more than the jump size that you didn't make goes back to where it was</td><td>No</td></tr>
+          <tr><td><b>Highest volume</b></td><td>The level can't go above it, per device</td><td>Yes</td></tr>
+          <tr><td><b>Lock at</b></td><td>The level is held exactly, per device or app. Handy for mics that Discord, Teams or Zoom keep turning down</td><td>Yes</td></tr>
+          <tr><td><b>Put back when it starts</b><br><span class="meta">on for apps</span></td><td>An app goes back to the level you last gave it when it starts playing</td><td>No</td></tr>
+          <tr><td><b>Reconnect</b><br><span class="meta">outputs</span></td><td>Headphones that reconnect louder than you left them are turned back down, never up</td><td>No</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>What you get</h2>
+    <div class="features">
+      <div class="card"><h3>No more 100% surprises</h3><p>Bluetooth reconnects, driver resets, games and browser tabs that force their own volume: undone in milliseconds.</p></div>
+      <div class="card"><h3>A real maximum</h3><p>Cap each device separately. Headphones at 60%, speakers free. A simple way to protect a kid's ears too.</p></div>
+      <div class="card"><h3>Mic lock</h3><p>Hold a microphone at an exact level so apps with automatic gain can't keep changing it.</p></div>
+      <div class="card"><h3>Apps remember</h3><p>Spotify, Discord, games and System sounds come back at the level you gave them, not 100%.</p></div>
+      <div class="card"><h3>Says what was going on</h3><p>Every correction is logged with the app in front and what connected or started playing just before. A lead, not proof.</p></div>
+      <div class="card"><h3>Self-test and one exe</h3><p>Fake the problems on your muted output and watch them get undone. No driver, no injection, MIT-licensed source, built by GitHub Actions.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="two">
+      <div>
+        <h2>Get started</h2>
+        <ol class="steps">
+          <li><a href="https://github.com/BoazCohenJ/LoudLock/releases/latest/download/LoudLock.exe">Download LoudLock.exe</a> and put it somewhere permanent, such as <code>%LOCALAPPDATA%\LoudLock\</code>.</li>
+          <li>Run it. It lives in the tray and starts with Windows, since it can only catch a jump while it's running.</li>
+          <li>Jump protection and app memory work right away. Click the icon to cap a device or lock a mic.</li>
+          <li>Optional: right-click the icon → <b>Run self-test</b> to watch it work.</li>
+        </ol>
+        <p class="meta">The exe isn't code-signed yet, so SmartScreen may say "Windows protected your PC". Click <b>More info → Run anyway</b>, or <a href="https://github.com/BoazCohenJ/LoudLock#build-from-source">build it yourself</a>. Each release has a SHA-256 checksum.</p>
+      </div>
+      <div>
+        <img class="shot" src="screenshot-activity.png" width="896" height="559" alt="The LoudLock activity list: a jump to 100% undone 0.3 seconds after headphones connected, a microphone put back to its locked 80%, and Spotify set back to its remembered 40%">
+        <p class="caption">Every correction, with what was going on. Sample data.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <h2>FAQ</h2>
+    <details><summary>Will it fight me when I turn the volume up?</summary><p>Not when it can tell it's you: dragging a slider, the volume keys, the taskbar, the Volume mixer or Sound settings. If it ever undoes something you meant, click the notification or use <b>Allow the last undone jump</b> in the tray menu. You can raise the jump size or switch it off per device or app.</p></details>
+    <details><summary>Can it limit loudness in decibels, like a compressor?</summary><p>No. LoudLock controls the volume sliders, not the sound itself, so a loud scene at 40% is still loud. For a true limiter, use Equalizer APO with a limiter plugin; the two work together.</p></details>
+    <details><summary>Does it stop the jump before I hear it?</summary><p>It reacts to Windows' change notification, usually within a few milliseconds. That's after the change, so a split second at the higher level is possible.</p></details>
+    <details><summary>Does it need admin rights or change other programs?</summary><p>No. It uses the same documented Windows audio interfaces as the Volume mixer, runs as you, and injects nothing into other processes.</p></details>
+    <details><summary>Can it tell me which program changed my volume?</summary><p>Not for certain: Windows doesn't record that. LoudLock logs the app in front and anything that connected or started playing in the 5 seconds before, which often points at the culprit.</p></details>
+    <details><summary>How is this different from Sound Lock, Volume Limiter or EarTrumpet?</summary><p>Sound Lock is closed-source freeware whose last version was listed in 2012 for Windows XP to 8. Volume Limiter was last updated in 2016, and its reviews mention the limit resetting after a restart. EarTrumpet is an excellent mixer but doesn't lock or limit levels. LoudLock handles jumps, caps, mic locks and per-app memory together, and logs what was happening each time.</p></details>
+  </section>
+
+  <section>
+    <h2>Why this exists</h2>
+    <p class="intro">"Why does my volume keep jumping to 100%?" has been asked for a decade, and the answers are usually "reinstall the driver" or a registry edit.</p>
+    <ul class="why">
+      <li>Microsoft Q&amp;A: <a href="https://learn.microsoft.com/en-us/answers/questions/4129005/windows-11-sets-itself-to-max-volume">Windows 11 sets itself to max volume</a> (20+ people with the same question, no fix)</li>
+      <li>Super User: <a href="https://superuser.com/questions/948602">Windows 10 volume randomly jumps to 100%</a> (209k views), <a href="https://superuser.com/questions/1266065">Limit volume range Windows 10</a> (38k views, no accepted answer) and <a href="https://superuser.com/questions/843481">Why is my microphone's volume level keep resetting?</a> (53k views, no accepted answer)</li>
+      <li>Reddit: <a href="https://www.reddit.com/r/WindowsHelp/comments/1m4rtc2/windows_11_volume_keeps_autoadjusting_to_100/">"Volume keeps auto-adjusting to 100%"</a>, <a href="https://www.reddit.com/r/techsupport/comments/13un8vm/windows_11_system_sounds_in_volume_mixer_randomly/">"System Sounds randomly resets to 100"</a>, <a href="https://www.reddit.com/r/Windows11/comments/1iqjkom/how_do_you_prevent_the_input_volume_from_going/">"How do you prevent the input volume from going down?"</a>, and many more</li>
+    </ul>
+  </section>
+</div>
+<footer>
+  <div class="wrap">LoudLock is free and open source under the MIT license · <a href="https://github.com/BoazCohenJ/LoudLock">Source on GitHub</a> · <a href="https://github.com/BoazCohenJ/LoudLock/issues">Report a problem</a></div>
+</footer>
+</body>
+</html>
