@@ -1,0 +1,59 @@
+name: Bug report
+description: "LoudLock missed a volume jump, undid one you made, or misbehaves"
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time. Even a short report helps, and nothing here is too small.
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened?"
+      description: "What did you do, what did you expect, and what happened instead?"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to reproduce"
+      placeholder: |
+        1. Plug in headphones
+        2. Volume jumps to 100%
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: "LoudLock version"
+      description: "The release you downloaded"
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: "Windows version"
+      description: "Press Win+R, type `winver`"
+      placeholder: "Windows 11 24H2 (build 26100)"
+  - type: input
+    id: device
+    attributes:
+      label: "Audio device(s) involved"
+      description: "As shown in LoudLock's window or `LoudLock.exe --list`"
+      placeholder: "Realtek speakers, Sony WH-1000XM5 (Bluetooth)"
+  - type: textarea
+    id: activity-log
+    attributes:
+      label: "Activity log"
+      description: "The relevant lines from `%LOCALAPPDATA%\\LoudLock\\activity.log`"
+      render: text
+  - type: textarea
+    id: self-test-output
+    attributes:
+      label: "Self-test output"
+      description: "Tray menu → Run self-test, or `.\\LoudLock.exe --self-test | Out-Host`"
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: "Anything else"
+      description: "Screenshots, and anything else running that controls audio (EarTrumpet, Voicemeeter, a headset app)."
