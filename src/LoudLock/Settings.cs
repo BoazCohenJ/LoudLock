@@ -159,6 +159,8 @@ internal sealed class Settings
         }
     }
 
+    private string _saved;
+
     public void Save()
     {
         if (FilePath == null) return;
@@ -166,9 +168,13 @@ internal sealed class Settings
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
             string temp = FilePath + ".tmp";
-            File.WriteAllLines(temp, Serialize());
+            // Volumes get reported far more often than something here changes.
+            string text = string.Join(Environment.NewLine, Serialize()) + Environment.NewLine;
+            if (text == _saved && File.Exists(FilePath)) return;
+            File.WriteAllText(temp, text);
             if (File.Exists(FilePath)) File.Replace(temp, FilePath, null);
             else File.Move(temp, FilePath);
+            _saved = text;
             FirstRun = false;
         }
         catch (IOException)
