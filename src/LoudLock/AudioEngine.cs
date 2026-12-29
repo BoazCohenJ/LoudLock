@@ -99,31 +99,54 @@ internal sealed class AudioEngine : IDisposable
     {
         _worker.Start();
         Post(Init);
-        _saveTimer = new Timer(_ => Post(SaveIfDirty), null, SaveDelay, SaveDelay);
+        _saveTimer = new Timer(_ => Post(Tick), null, SaveDelay, SaveDelay);
     }
 
-    public void SetPaused(bool paused)
+    /// <param name="paused">Stop or resume protecting.</param>
+    /// <param name="remember">Keep it that way after a restart. The self-test pauses without this.</param>
+    public void SetPaused(bool paused, bool remember = true)
     {
         // Set at once so the tray and window show it; the worker does the rest.
         bool was = _paused;
         _paused = paused;
-        Post(() => ApplyPause(was, paused));
+        Post(() => ApplyPause(was, paused, remember));
     }
 
-    private void ApplyPause(bool was, bool paused)
+    private void ApplyPause(bool was, bool paused, bool remember)
     {
-        if (was == paused) return;
-        _settings.Paused = paused;
-        // Coming back: whatever the levels are now is what the user wants.
-        if (!paused)
-            foreach (var d in _devices.Values)
-            {
-                if (TryGetLevel(d, out float level, out _)) d.Target.Accepted = level;
-                foreach (var s in d.Sessions.Values)
-                    if (TryGetLevel(s, out float sl)) s.Target.Accepted = sl;
-            }
+        if (remember && _settings.Paused != paused)
+        {
+            _settings.Paused = paused;
+            MarkDirty();
+        }
+        if (was == paused || paused) return;
+        // Coming back: whatever the levels are now is what the user wants, as far as limits and locks allow.
+        foreach (var d in _devices.Values)
+        {
+            if (TryGetLevel(d, out float level, out _)) d.Target.Accepted = level;
+            foreach (var s in d.Sessions.Values)
+                if (TryGetLevel(s, out float sl)) s.Target.Accepted = sl;
+        }
+        foreach (var t in _settings.Targets.Values.ToList()) Enforce(t, "protection was resumed");
         MarkDirty();
     }
+
+    private void Enforce(Target t, string why)
+    {
+        foreach (var (level, set) in LiveLevels(t))
+            if (Guard.Enforce(t, level) is float to)
+            {
+                set(to);
+                Report(t, t.Lock != null ? ActionKind.Locked : ActionKind.Capped, level, to, why);
+            }
+    }
+
+    /// <summary>Saves the settings on the worker thread, which is the one that changes them.</summary>
+    public void SaveSettings() => Post(() =>
+    {
+        MarkDirty();
+        SaveIfDirty();
+    });
 
     public List<TargetView> Snapshot() => Call(() =>
     {
@@ -154,12 +177,8 @@ internal sealed class AudioEngine : IDisposable
         if (!_settings.Targets.TryGetValue(key, out var t)) return;
         change(t);
         MarkDirty();
-        foreach (var (level, set) in LiveLevels(t))
-            if (Guard.Enforce(t, level) is float to)
-            {
-                set(to);
-                Report(t, t.Lock != null ? ActionKind.Locked : ActionKind.Capped, level, to, "you changed the rules");
-            }
+        // While paused the rules only wait; resuming applies them.
+        if (!_paused) Enforce(t, "you changed the rules");
         Changed?.Invoke();
     });
 
@@ -204,10 +223,7 @@ internal sealed class AudioEngine : IDisposable
         Call(() =>
         {
             SaveIfDirty();
-            foreach (var d in _devices.Values.ToList()) Drop(d);
-            if (_deviceNotifier != null) _enumerator?.UnregisterEndpointNotificationCallback(_deviceNotifier);
-            if (_enumerator != null) Marshal.ReleaseComObject(_enumerator);
-            _enumerator = null;
+            Disconnect();
             return true;
         }, false);
         _disposed = true;
@@ -271,16 +287,62 @@ internal sealed class AudioEngine : IDisposable
 
     private void Init()
     {
+        ScheduleRetry(); // in case Windows Audio isn't up yet and this throws
         _enumerator = CoreAudio.CreateEnumerator();
         _deviceNotifier = new DeviceNotifier(this);
-        _enumerator.RegisterEndpointNotificationCallback(_deviceNotifier);
+        CoreAudio.Check(_enumerator.RegisterEndpointNotificationCallback(_deviceNotifier));
         RefreshDevices();
     }
+
+    private void Disconnect()
+    {
+        foreach (var d in _devices.Values.ToList()) Drop(d);
+        try
+        {
+            if (_deviceNotifier != null) _enumerator?.UnregisterEndpointNotificationCallback(_deviceNotifier);
+        }
+        catch (COMException)
+        {
+        }
+        Release(_enumerator);
+        _enumerator = null;
+        _deviceNotifier = null;
+    }
+
+    /// <summary>
+    /// If the Windows Audio service is restarted (by a driver update, a crash or a "fix my sound" guide), every object we
+    /// hold goes dead and no notification ever arrives again. Notice that and connect again, or protection would
+    /// silently be off until LoudLock is restarted. Also covers audio not being ready yet at sign-in.
+    /// </summary>
+    private void Tick()
+    {
+        SaveIfDirty();
+        bool dead = _devices.Values.Any(d => d.WasReadable && !TryGetLevel(d, out _, out _));
+        if (!dead && (_retryAt == null || DateTime.UtcNow < _retryAt)) return;
+        Reconnect();
+    }
+
+    internal void Reconnect()
+    {
+        Disconnect();
+        Init();
+    }
+
+    /// <summary>Tries again soon, then less and less often, so a device that never opens costs next to nothing.</summary>
+    private void ScheduleRetry()
+    {
+        _retryAt = DateTime.UtcNow + _retryDelay;
+        _retryDelay = TimeSpan.FromSeconds(Math.Min(_retryDelay.TotalSeconds * 2, 300));
+    }
+
+    private DateTime? _retryAt;
+    private TimeSpan _retryDelay = SaveDelay;
 
     private void RefreshDevices()
     {
         if (_enumerator == null) return;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool complete = true;
         CoreAudio.Check(_enumerator.EnumAudioEndpoints(DataFlow.All, DeviceState.Active, out var collection));
         try
         {
@@ -301,6 +363,7 @@ internal sealed class AudioEngine : IDisposable
                 }
                 catch (COMException)
                 {
+                    complete = false;
                     Marshal.ReleaseComObject(device);
                 }
             }
@@ -311,6 +374,15 @@ internal sealed class AudioEngine : IDisposable
         }
         foreach (var gone in _devices.Values.Where(d => !seen.Contains(d.Id)).ToList()) Drop(gone);
         _started = true;
+        if (complete)
+        {
+            _retryAt = null;
+            _retryDelay = SaveDelay;
+        }
+        else if (_retryAt == null)
+        {
+            ScheduleRetry();
+        }
         Changed?.Invoke();
     }
 
@@ -335,6 +407,7 @@ internal sealed class AudioEngine : IDisposable
         d.Callback = new EndpointCallback(this, id);
         CoreAudio.Check(d.Volume.RegisterControlChangeNotify(d.Callback));
         _devices[id] = d;
+        d.WasReadable = TryGetLevel(d, out _, out _);
 
         if (announce) _recent.Add(DateTime.UtcNow, name + " connected");
         if (!_paused && !WatchOnly && TryGetLevel(d, out float level, out _)) Act(target, Guard.OnAppear(target, level), level, l => SetLevel(d, l), announce ? "it was connected" : "LoudLock started");
@@ -351,8 +424,17 @@ internal sealed class AudioEngine : IDisposable
                 CoreAudio.Check(d.Manager.RegisterSessionNotification(d.SessionNotifier));
                 sessions.GetCount(out int count);
                 for (int i = 0; i < count; i++)
-                    if (sessions.GetSession(i, out var control) >= 0 && control != null)
+                {
+                    if (sessions.GetSession(i, out var control) < 0 || control == null) continue;
+                    try
+                    {
                         AddSession(d, control, isNew: false);
+                    }
+                    catch (COMException)
+                    {
+                        // This app just closed; carry on with the others.
+                    }
+                }
                 Marshal.ReleaseComObject(sessions);
             }
             catch (COMException)
@@ -625,6 +707,7 @@ internal sealed class AudioEngine : IDisposable
         public IMMDevice Device;
         public DataFlow Flow;
         public IAudioEndpointVolume Volume;
+        public bool WasReadable;
         public EndpointCallback Callback;
         public IAudioSessionManager2 Manager;
         public SessionNotifier SessionNotifier;

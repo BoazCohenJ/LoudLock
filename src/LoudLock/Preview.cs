@@ -23,6 +23,7 @@ internal static class Preview
         public List<TargetView> Snapshot() => Views;
         public void SetPaused(bool paused) { }
         public void UpdateRules(string key, Action<Target> change) { }
+        public void SaveSettings() { }
         public void Forget(string key) { }
         public void AllowLastJump() { }
         public bool StartupEnabled() => true;

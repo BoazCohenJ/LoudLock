@@ -91,7 +91,10 @@ internal static class Guard
     public static Decision OnChange(Target t, float level, bool byUser, float jumpThreshold, DateTime now)
     {
         if (t.Lock is float locked)
+        {
+            t.Accepted = locked; // so unlocking it later doesn't bring back the level from before the lock
             return Math.Abs(level - locked) > Epsilon ? new Decision(ActionKind.Locked, locked) : Decision.Accept;
+        }
 
         if (t.JumpGuard && !byUser && t.Accepted is float accepted && level - accepted > jumpThreshold + Epsilon)
         {
@@ -117,7 +120,10 @@ internal static class Guard
     public static Decision OnAppear(Target t, float level)
     {
         if (t.Lock is float locked)
+        {
+            t.Accepted = locked; // so unlocking it later doesn't bring back the level from before the lock
             return Math.Abs(level - locked) > Epsilon ? new Decision(ActionKind.Locked, locked) : Decision.Accept;
+        }
 
         if (t.Restore && t.Accepted is float accepted)
         {
@@ -140,7 +146,7 @@ internal static class Guard
     /// <summary>The user said a held-back jump was intended: returns the level to set and accepts it.</summary>
     public static float? Allow(Target t)
     {
-        if (t.Blocked is not float blocked) return null;
+        if (t.Blocked is not float blocked || t.Lock != null) return null;
         float level = WithinCap(t, blocked);
         t.Accepted = level;
         t.Blocked = null;
@@ -150,7 +156,11 @@ internal static class Guard
     /// <summary>The user changed the rules: returns the level to set now, if the current one breaks them.</summary>
     public static float? Enforce(Target t, float level)
     {
-        if (t.Lock is float locked) return Math.Abs(level - locked) > Epsilon ? locked : null;
+        if (t.Lock is float locked)
+        {
+            t.Accepted = locked;
+            return Math.Abs(level - locked) > Epsilon ? locked : null;
+        }
         if (t.Cap is float cap && level > cap + Epsilon)
         {
             t.Accepted = cap;

@@ -46,7 +46,7 @@ internal sealed class TrayApp : ApplicationContext, IHost
         _notifyItem = new ToolStripMenuItem("Notify me when LoudLock steps in", null, (_, _) =>
         {
             _settings.Notify = !_settings.Notify;
-            _settings.Save();
+            SaveSettings();
         });
         _startupItem = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleStartup());
         menu.Items.Add(_pauseItem);
@@ -82,7 +82,7 @@ internal sealed class TrayApp : ApplicationContext, IHost
 
         if (firstRun)
         {
-            _settings.Save();
+            SaveSettings();
             // Protection only helps if it's running when the jump happens, so start with Windows by default.
             try
             {
@@ -109,9 +109,13 @@ internal sealed class TrayApp : ApplicationContext, IHost
 
     public void ShowFromOtherInstance() => _invoker.BeginInvoke(new Action(ShowWindow));
 
-    public void SetPaused(bool paused)
+    public void SaveSettings() => _engine.SaveSettings();
+
+    public void SetPaused(bool paused) => SetPaused(paused, remember: true);
+
+    private void SetPaused(bool paused, bool remember)
     {
-        _engine.SetPaused(paused);
+        _engine.SetPaused(paused, remember);
         _invoker.BeginInvoke(new Action(() =>
         {
             UpdateTray();
@@ -155,7 +159,7 @@ internal sealed class TrayApp : ApplicationContext, IHost
 
         _selfTestRunning = true;
         bool wasPaused = _engine.Paused;
-        _engine.SetPaused(true);
+        _engine.SetPaused(true, remember: false);
         try
         {
             string exe = Application.ExecutablePath;
@@ -170,14 +174,14 @@ internal sealed class TrayApp : ApplicationContext, IHost
                 _invoker.BeginInvoke(new Action(() =>
                 {
                     _selfTestRunning = false;
-                    if (!wasPaused) SetPaused(false);
+                    if (!wasPaused) SetPaused(false, remember: false);
                 }));
             });
         }
         catch (Exception ex)
         {
             _selfTestRunning = false;
-            if (!wasPaused) SetPaused(false);
+            if (!wasPaused) SetPaused(false, remember: false);
             MessageBox.Show("Couldn't start the self-test: " + ex.Message, "LoudLock");
         }
     }

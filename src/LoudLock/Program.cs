@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using System.Threading;
 using System.Windows.Forms;
 
 namespace LoudLock;
@@ -44,28 +43,21 @@ internal static class Program
         Application.SetCompatibleTextRenderingDefault(false);
         bool startHidden = Has(args, "--tray");
 
-        using var mutex = new Mutex(true, MutexName, out bool firstInstance);
-        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-        if (!firstInstance)
+        using var instance = SingleInstance.Acquire(MutexName, ShowEventName);
+        if (!instance.IsFirst)
         {
             // Already running: bring up its window instead of starting a second copy.
-            if (!startHidden) showEvent.Set();
+            if (startHidden) return 0;
+            if (instance.Unreachable)
+                MessageBox.Show("LoudLock is already running as administrator. Look for its icon in the tray.",
+                    "LoudLock", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            else
+                instance.SignalShow();
             return 0;
         }
 
         var app = new TrayApp(startHidden);
-        var listener = new Thread(() =>
-        {
-            try
-            {
-                while (showEvent.WaitOne()) app.ShowFromOtherInstance();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-        }) { IsBackground = true };
-        listener.Start();
-
+        instance.Listen(app.ShowFromOtherInstance);
         Application.Run(app);
         return 0;
     }
@@ -75,8 +67,7 @@ internal static class Program
         // Two copies correcting the same device would fight over it, so the tray copy pauses itself and starts this.
         if (!Has(args, "--from-tray"))
         {
-            using var probe = new Mutex(false, MutexName, out bool createdNew);
-            if (!createdNew)
+            if (SingleInstance.IsRunning(MutexName))
             {
                 Console.WriteLine("LoudLock is running in the tray. Use \"Run self-test\" in its menu (it pauses protection during the test), or exit it first.");
                 return 3;

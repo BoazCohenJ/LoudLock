@@ -11,6 +11,7 @@ namespace LoudLock;
 internal interface IHost
 {
     Settings Settings { get; }
+    void SaveSettings();
     ActivityLog Log { get; }
     bool Paused { get; }
     List<TargetView> Snapshot();
@@ -125,14 +126,14 @@ internal sealed class MainForm : Form
         {
             if (_loading) return;
             _app.Settings.JumpThresholdPercent = int.Parse(((string)_threshold.SelectedItem).Split(' ')[0], CultureInfo.InvariantCulture);
-            _app.Settings.Save();
+            _app.SaveSettings();
         };
         _notify = new CheckBox { Text = "Show a notification when LoudLock undoes a jump or holds a device at its limit", AutoSize = true };
         _notify.CheckedChanged += (_, _) =>
         {
             if (_loading) return;
             _app.Settings.Notify = _notify.Checked;
-            _app.Settings.Save();
+            _app.SaveSettings();
         };
         _startup = new CheckBox { Text = "Start with Windows", AutoSize = true };
         _startup.CheckedChanged += (_, _) =>

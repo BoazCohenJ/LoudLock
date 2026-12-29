@@ -144,4 +144,31 @@ public class SettingsAndActivityTests
     {
         Assert.Equal(expected, UserSignals.IsUser(mouse, key, exe, cls));
     }
+
+    [Fact]
+    public void OddNamesRoundTrip()
+    {
+        var s = Settings.InMemory();
+        s.Targets["a=b.exe"] = new Target(TargetKind.App, "a=b.exe", "Two\r\nlines") { Cap = 0.5f };
+        var back = Settings.InMemory();
+        back.Parse(string.Join("\n", s.Serialize()).Split('\n'));
+        Assert.Single(back.Targets);
+        Assert.Equal(0.5f, back.Targets["a=b.exe"].Cap!.Value, 3);
+    }
+
+    [Fact]
+    public void LoadWaitsForALockedFile()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "loudlock-test-" + Guid.NewGuid() + ".ini");
+        File.WriteAllText(path, "jumpThreshold=40");
+        var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var release = System.Threading.Tasks.Task.Run(() =>
+        {
+            System.Threading.Thread.Sleep(150);
+            held.Dispose();
+        });
+        Assert.Equal(40, Settings.Load(path).JumpThresholdPercent);
+        release.Wait();
+        File.Delete(path);
+    }
 }

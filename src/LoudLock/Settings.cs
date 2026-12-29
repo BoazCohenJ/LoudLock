@@ -43,13 +43,43 @@ internal sealed class Settings
         try
         {
             if (!File.Exists(path)) return s;
-            s.Parse(File.ReadAllLines(path));
+            s.Parse(ReadLines(path));
         }
         catch (IOException)
         {
             // Fall back to defaults.
         }
+        catch (UnauthorizedAccessException)
+        {
+        }
         return s;
+    }
+
+    /// <summary>Reads the file, waiting out an editor or antivirus that has it open: falling back to defaults would
+    /// lose every rule and remembered level at the next save.</summary>
+    private static string[] ReadLines(string path)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return File.ReadAllLines(path);
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                System.Threading.Thread.Sleep(50);
+            }
+        }
+    }
+
+    /// <summary>Where a line's key ends. An exe name can contain "=", so target lines are split at their first field.</summary>
+    private static int KeyEnd(string line)
+    {
+        bool target = line.StartsWith(DevicePrefix, StringComparison.OrdinalIgnoreCase) || line.StartsWith(AppPrefix, StringComparison.OrdinalIgnoreCase);
+        int type = target ? line.IndexOf("=type=", StringComparison.OrdinalIgnoreCase) : -1;
+        int name = target ? line.IndexOf("=name=", StringComparison.OrdinalIgnoreCase) : -1;
+        if (type >= 0 && (name < 0 || type < name)) return type;
+        return name >= 0 ? name : line.IndexOf('=');
     }
 
     public void Parse(IEnumerable<string> lines)
@@ -59,7 +89,7 @@ internal sealed class Settings
         {
             string line = raw.Trim();
             if (line.Length == 0 || line.StartsWith("#")) continue;
-            int eq = line.IndexOf('=');
+            int eq = KeyEnd(line);
             if (eq <= 0) continue;
             string key = line.Substring(0, eq).Trim();
             string value = line.Substring(eq + 1).Trim();
@@ -119,7 +149,7 @@ internal sealed class Settings
         {
             var parts = new List<string>();
             if (t.Kind != TargetKind.App) parts.Add("type=" + (t.Kind == TargetKind.Input ? "input" : "output"));
-            parts.Add("name=" + t.Name.Replace(";", ",").Replace("=", "-"));
+            parts.Add("name=" + t.Name.Replace(";", ",").Replace("=", "-").Replace('\r', ' ').Replace('\n', ' '));
             parts.Add("cap=" + FormatLevel(t.Cap));
             parts.Add("lock=" + FormatLevel(t.Lock));
             parts.Add("guard=" + (t.JumpGuard ? "1" : "0"));

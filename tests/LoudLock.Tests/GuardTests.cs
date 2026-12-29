@@ -194,4 +194,25 @@ public class GuardTests
         Assert.True(f.ShouldReport("dev", Now.AddSeconds(30)));
         Assert.True(f.ShouldReport("other", Now));
     }
+
+    [Fact]
+    public void UnlockingKeepsTheLockedLevel()
+    {
+        // It used to go back to the level from before the lock at the next start.
+        var t = Output(0.20f);
+        t.Lock = 0.60f;
+        Assert.Equal(0.60f, Guard.Enforce(t, 0.20f)!.Value, 3);
+        t.Lock = null;
+        Assert.False(Guard.OnAppear(t, 0.60f).Acts);
+        Assert.False(Guard.OnChange(t, 0.65f, byUser: false, Threshold, Now).Acts);
+    }
+
+    [Fact]
+    public void AllowingAnOldJumpDoesNotBreakALock()
+    {
+        var t = Output(0.20f);
+        Guard.OnChange(t, 1.0f, byUser: false, Threshold, Now);
+        t.Lock = 0.30f;
+        Assert.Null(Guard.Allow(t));
+    }
 }
